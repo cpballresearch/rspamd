@@ -11,7 +11,7 @@ RUN cmake -S /source -B /build -G Ninja \
         -DRUNDIR=/run/rspamd -DDBDIR=/var/lib/rspamd -DLOGDIR=/var/log/rspamd \
         -DRSPAMD_USER=_rspamd -DRSPAMD_GROUP=_rspamd \
         -DENABLE_HYPERSCAN=ON -DENABLE_JEMALLOC=ON \
-    && DESTDIR=/install ninja -C /build install \
+    && DESTDIR=/install ninja -j 6 -C /build install \
     && find /install/usr -type f \( -name '*.so' -o -path '*/bin/*' \) -exec strip --strip-debug {} + || true
 
 FROM debian:trixie-slim
