@@ -10,7 +10,7 @@ RUN cmake -S /source -B /build -G Ninja \
         -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_INSTALL_PREFIX=/usr -DCONFDIR=/etc/rspamd \
         -DRUNDIR=/run/rspamd -DDBDIR=/var/lib/rspamd -DLOGDIR=/var/log/rspamd \
         -DRSPAMD_USER=_rspamd -DRSPAMD_GROUP=_rspamd \
-        -DENABLE_HYPERSCAN=ON -DENABLE_JEMALLOC=ON -DENABLE_LIBUNWIND=ON \
+        -DENABLE_HYPERSCAN=ON -DENABLE_JEMALLOC=ON \
     && DESTDIR=/install ninja -C /build install \
     && find /install/usr -type f \( -name '*.so' -o -path '*/bin/*' \) -exec strip --strip-debug {} + || true
 
