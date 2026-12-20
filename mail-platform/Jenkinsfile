@@ -1,4 +1,9 @@
-// Builds the Rspamd image. It does not deploy. Needs Docker on the agent.
+// Builds the Rspamd image, then runs Redis and Rspamd on this machine. Needs Docker on the agent.
+// Needs a secret file with the ID mail-rspamd-env. It has two lines, with letters and digits only:
+//   RSPAMD_PASSWORD=...
+//   RSPAMD_REDIS_PASSWORD=...
+// Other containers on the Docker network `mail` reach mail-redis:6379 and mail-rspamd:11333 and 11334.
+// No port is open on the machine.
 pipeline {
     agent any
 
@@ -21,6 +26,55 @@ pipeline {
                     docker run --rm -e RSPAMD_PASSWORD=ci -e RSPAMD_REDIS_HOST=127.0.0.1:6379 \
                         -e RSPAMD_REDIS_PASSWORD=ci mail-rspamd:local rspamadm configtest
                 '''
+            }
+        }
+        stage('Deploy Redis and Rspamd') {
+            steps {
+                withCredentials([file(credentialsId: 'mail-rspamd-env', variable: 'ENV_FILE')]) {
+                    sh '''
+                        set -eu
+                        for name in RSPAMD_PASSWORD RSPAMD_REDIS_PASSWORD; do
+                            grep -qE "^$name=[0-9A-Za-z]{16,}$" "$ENV_FILE" || {
+                                echo "$name is missing, shorter than 16, or has other characters than letters and digits"
+                                exit 1
+                            }
+                        done
+                        # Never replace a container that this job did not make.
+                        for name in mail-redis mail-rspamd; do
+                            if docker container inspect "$name" >/dev/null 2>&1 &&
+                                [ "$(docker inspect -f '{{index .Config.Labels "made-by"}}' "$name")" != mail-rspamd-job ]; then
+                                echo "A container $name exists that this job did not make"
+                                exit 1
+                            fi
+                        done
+                        docker network inspect mail >/dev/null 2>&1 || docker network create mail
+                        docker pull -q redis:7-alpine
+
+                        # Stopping first lets Redis save its data. The volumes stay.
+                        docker stop mail-rspamd mail-redis >/dev/null 2>&1 || true
+                        docker rm mail-rspamd mail-redis >/dev/null 2>&1 || true
+
+                        # The password goes through a file, so it does not show in the process list.
+                        docker run -d --name mail-redis --label made-by=mail-rspamd-job --restart unless-stopped \
+                            --network mail --user redis --memory 512m -v mail-redis-data:/data --env-file "$ENV_FILE" \
+                            redis:7-alpine sh -c 'echo "requirepass $RSPAMD_REDIS_PASSWORD" >/tmp/redis.conf && exec redis-server /tmp/redis.conf'
+                        docker run -d --name mail-rspamd --label made-by=mail-rspamd-job --restart unless-stopped \
+                            --network mail --memory 1g -v mail-rspamd-data:/var/lib/rspamd --env-file "$ENV_FILE" \
+                            -e RSPAMD_REDIS_HOST=mail-redis:6379 mail-rspamd:local
+
+                        tries=0
+                        until docker exec mail-redis sh -c 'REDISCLI_AUTH="$RSPAMD_REDIS_PASSWORD" redis-cli ping' | grep -q PONG &&
+                            docker exec mail-rspamd curl -fsS http://127.0.0.1:11333/ping; do
+                            tries=$((tries + 1))
+                            if [ "$tries" -ge 60 ]; then
+                                docker logs --tail 50 mail-redis
+                                docker logs --tail 50 mail-rspamd
+                                exit 1
+                            fi
+                            sleep 2
+                        done
+                    '''
+                }
             }
         }
     }
