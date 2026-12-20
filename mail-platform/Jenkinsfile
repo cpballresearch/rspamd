@@ -1,5 +1,5 @@
 // Builds the Rspamd image, then runs Redis and Rspamd on this machine. Needs Docker on the agent.
-// Needs a secret file with the ID mail-rspamd-env. It has two lines, with letters and digits only:
+// Needs a secret file with the ID mailrspamd. It has two lines, with letters and digits only:
 //   RSPAMD_PASSWORD=...
 //   RSPAMD_REDIS_PASSWORD=...
 // Other containers on the Docker network `mail` reach mail-redis:6379 and mail-rspamd:11333 and 11334.
@@ -30,7 +30,7 @@ pipeline {
         }
         stage('Deploy Redis and Rspamd') {
             steps {
-                withCredentials([file(credentialsId: 'mail-rspamd-env', variable: 'ENV_FILE')]) {
+                withCredentials([file(credentialsId: 'mailrspamd', variable: 'ENV_FILE')]) {
                     sh '''
                         set -eu
                         for name in RSPAMD_PASSWORD RSPAMD_REDIS_PASSWORD; do
