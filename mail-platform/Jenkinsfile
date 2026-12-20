@@ -1,0 +1,27 @@
+// Builds the Rspamd image. It does not deploy. Needs Docker on the agent.
+pipeline {
+    agent any
+
+    options {
+        disableConcurrentBuilds()
+        buildDiscarder(logRotator(numToKeepStr: '20'))
+        timeout(time: 90, unit: 'MINUTES')
+        timestamps()
+    }
+
+    stages {
+        stage('Image') {
+            steps {
+                sh 'JOBS=2 sh mail-platform/build.sh'
+            }
+        }
+        stage('Check configuration') {
+            steps {
+                sh '''
+                    docker run --rm -e RSPAMD_PASSWORD=ci -e RSPAMD_REDIS_HOST=127.0.0.1:6379 \
+                        -e RSPAMD_REDIS_PASSWORD=ci mail-rspamd:local rspamadm configtest
+                '''
+            }
+        }
+    }
+}

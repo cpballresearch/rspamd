@@ -6,13 +6,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libsodium-dev libarchive-dev libmagic-dev libhyperscan-dev libzstd-dev libjemalloc-dev \
     libunwind-dev libfmt-dev libstemmer-dev
 COPY . /source
+ARG JOBS=6
 RUN cmake -S /source -B /build -G Ninja \
         -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_INSTALL_PREFIX=/usr -DCONFDIR=/etc/rspamd \
         -DRUNDIR=/run/rspamd -DDBDIR=/var/lib/rspamd -DLOGDIR=/var/log/rspamd \
         -DRSPAMD_USER=_rspamd -DRSPAMD_GROUP=_rspamd \
         -DENABLE_HYPERSCAN=ON -DENABLE_JEMALLOC=ON \
-    && DESTDIR=/install ninja -j 6 -C /build install \
-    && find /install/usr -type f \( -name '*.so' -o -path '*/bin/*' \) -exec strip --strip-debug {} + || true
+    && DESTDIR=/install ninja -j "$JOBS" -C /build install \
+    && { find /install/usr -type f \( -name '*.so' -o -path '*/bin/*' \) -exec strip --strip-debug {} + || true; }
 
 FROM debian:trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \
